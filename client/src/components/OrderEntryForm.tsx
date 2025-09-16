@@ -158,6 +158,8 @@ export function OrderEntryForm({ onSubmit }: OrderEntryFormProps) {
     setInstrumentCode(symbol)
     setSearchQuery(`${symbol} - ${name}`)
     setOpen(false)
+    setStockQuote(null) // Clear previous quote data
+    setQuoteError(null) // Clear previous errors
     fetchStockQuote(symbol)
   }
   
@@ -170,12 +172,13 @@ export function OrderEntryForm({ onSubmit }: OrderEntryFormProps) {
     }
   }, [])
   
-  // Fetch quote when instrument code changes (only for mock instruments)
-  useEffect(() => {
-    if (instrumentCode && selectedInstrument && !stockQuote) {
-      fetchStockQuote(instrumentCode)
-    }
-  }, [instrumentCode, selectedInstrument])
+  // Handle mock instrument selection via dropdown
+  const handleMockInstrumentSelect = (code: string) => {
+    setInstrumentCode(code)
+    setStockQuote(null) // Clear previous quote data
+    setQuoteError(null) // Clear previous errors
+    fetchStockQuote(code)
+  }
 
   // Generate order details text
   const generateOrderText = () => {
@@ -322,6 +325,24 @@ Comments: ${comments}` : ""}`
             {/* Instrument Selection with Yahoo Finance Search */}
             <div className="space-y-2">
               <Label htmlFor="instrument">Instrument *</Label>
+              <div className="space-y-2">
+                {/* Traditional select for mock instruments */}
+                <Select value={instrumentCode} onValueChange={handleMockInstrumentSelect}>
+                  <SelectTrigger data-testid="select-instrument">
+                    <SelectValue placeholder="Select popular instrument" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {mockInstruments.map((instrument) => (
+                      <SelectItem key={instrument.code} value={instrument.code}>
+                        {instrument.code} - {instrument.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                
+                {/* Yahoo Finance search */}
+                <div className="text-center text-sm text-muted-foreground">or</div>
+              </div>
               <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
                   <Button
