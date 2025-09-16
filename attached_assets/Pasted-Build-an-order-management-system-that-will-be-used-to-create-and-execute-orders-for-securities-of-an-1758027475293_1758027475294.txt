@@ -1,0 +1,25 @@
+Build an order management system that will be used to create and execute orders for securities of any asset class.
+There will be 4 types of users and roles: 
+Account Managers - Create orders 
+Traders - Execute the orders manually 
+Operations - enrich and book orders, manage static data for clients and Instruments
+Admin - Application Support 
+
+Set up the Client, Broker and Instrument database with 5 dummy clients, 5 dummy brokers and 5 dummy Instruments. Set up databases for the clients portfolios, Order and executions. Create an admin page to manage the static data, Order data and Execution data to be used by the admin.
+
+The workflow is as follows:
+Account Managers create orders using an order entry form (the form has 2 parts, the left side shows the order details and the right side is filled in with the execution details by the trader) with the following fields:
+Order ID (auto generated), Date and Time (auto generated), Client name and ID,
+Buy or Sell drop down, default should be blank (The form should change colur to a very light pastel red or green depending on if Buy or Sell selected), Instrument Code, Instrument Name, Instrument Currency, quantity, Order Type (Limit or Market), Time in Force, Is Client Directed? Create a text box with the order details in it that can be copied and pasted into email or a messager application. (checkbox) and a comments field. A Submit or create button.
+
+The order appears on the trader's blotter and the trader can take ownership of the order. The trader can then fill inthe execution side of the order form with the following fields: Execution ID (auto), Execution Date and Time (there can be multiple executions over many days depending on the TIF), Qty and price, Broker used, Comments field for any additional information. The trader should be able to delete fills. use a submit button to fill the orders. The Account Managers blotter should be updated with execution progress and data as the order is filled.
+
+When the order is filled, the order now should appear on the operations blotter. The Operations team will then enrich the order and execution with fees etc and book the trade. This is now reflected in the client's portfolio.
+
+
+
+The orders can be changed by the Account Manager, this changes must be auditable so no data should be deleted.
+
+Create a database with the fees and any other costs  that will be applied by the Operations team to the order.
+
+Create email notifications with the  execution details and client email address. 
