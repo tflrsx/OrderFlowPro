@@ -7,11 +7,18 @@ export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
+  role: text("role", { enum: ["account_manager", "trader", "operations", "admin"] }).notNull().default("account_manager"),
 });
 
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
+});
+
+export const insertUserWithRoleSchema = createInsertSchema(users).pick({
+  username: true,
+  password: true,
+  role: true,
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
