@@ -9,8 +9,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Calendar } from "@/components/ui/calendar"
-import { Copy, Calendar as CalendarIcon, Clock, Search, TrendingUp, TrendingDown, Loader2 } from "lucide-react"
+import { Copy, Calendar as CalendarIcon, Clock, Search, TrendingUp, TrendingDown, Loader2, Plus } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format } from "date-fns"
 
@@ -61,6 +62,7 @@ const mockInstruments = [
 
 interface OrderEntryFormProps {
   onSubmit: (orderData: any) => void
+  triggerButtonText?: string
 }
 
 // Helper functions for quantity formatting
@@ -79,8 +81,9 @@ const parseQuantity = (formattedValue: string): number => {
   return parsed > 0 ? parsed : 0
 }
 
-export function OrderEntryForm({ onSubmit }: OrderEntryFormProps) {
+export function OrderEntryForm({ onSubmit, triggerButtonText = "Create Order" }: OrderEntryFormProps) {
   const { toast } = useToast()
+  const [dialogOpen, setDialogOpen] = useState(false)
   const [side, setSide] = useState<"" | "BUY" | "SELL">("")
   const [clientId, setClientId] = useState("")
   const [instrumentCode, setInstrumentCode] = useState("")
@@ -261,6 +264,9 @@ Comments: ${comments}` : ""}`
       title: "Order Created",
       description: `Order ${orderId} has been submitted successfully.`,
     })
+    
+    // Close the dialog after successful submission
+    setDialogOpen(false)
 
     // Reset form
     setSide("")
@@ -293,7 +299,21 @@ Comments: ${comments}` : ""}`
                       : ""
 
   return (
-    <div className="grid lg:grid-cols-2 gap-6">
+    <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <DialogTrigger asChild>
+        <Button size="default" className="gap-2" data-testid="button-open-order-form">
+          <Plus className="h-4 w-4" />
+          {triggerButtonText}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-7xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <CalendarIcon className="h-5 w-5" />
+            Order Entry
+          </DialogTitle>
+        </DialogHeader>
+        <div className="grid lg:grid-cols-2 gap-6">
       {/* Order Entry Form */}
       <Card className={cardClassName}>
         <CardHeader>
@@ -505,18 +525,6 @@ Comments: ${comments}` : ""}`
                             <div>{stockQuote.regularMarketVolume.toLocaleString()}</div>
                           </div>
                         )}
-                        {stockQuote.marketCap && (
-                          <div>
-                            <span className="font-medium">Market Cap:</span>
-                            <div>${(stockQuote.marketCap / 1e9).toFixed(1)}B</div>
-                          </div>
-                        )}
-                        {stockQuote.trailingPE && (
-                          <div>
-                            <span className="font-medium">P/E Ratio:</span>
-                            <div>{stockQuote.trailingPE.toFixed(2)}</div>
-                          </div>
-                        )}
                       </div>
                       
                       {stockQuote.marketState && (
@@ -598,6 +606,19 @@ Comments: ${comments}` : ""}`
                   onChange={(e) => setPrice(e.target.value)}
                   placeholder="Enter price"
                   data-testid="input-price"
+                />
+              </div>
+            )}
+
+            {/* Total Consideration (only for Limit orders with price and quantity) */}
+            {orderType === "LIMIT" && price && quantity && parseFloat(price) > 0 && parseQuantity(quantity) > 0 && (
+              <div className="space-y-2">
+                <Label className="text-sm font-medium text-muted-foreground">Total Consideration</Label>
+                <Input
+                  value={`${stockQuote?.currency || selectedInstrument?.currency || 'USD'} ${(parseFloat(price) * parseQuantity(quantity)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                  disabled
+                  className="bg-muted/50 font-medium"
+                  data-testid="input-total-consideration"
                 />
               </div>
             )}
@@ -724,5 +745,7 @@ Comments: ${comments}` : ""}`
         </CardContent>
       </Card>
     </div>
+      </DialogContent>
+    </Dialog>
   )
 }
