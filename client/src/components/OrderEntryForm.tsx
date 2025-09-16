@@ -9,8 +9,10 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Copy, Calendar, Clock, Search, TrendingUp, TrendingDown, Loader2 } from "lucide-react"
+import { Calendar } from "@/components/ui/calendar"
+import { Copy, Calendar as CalendarIcon, Clock, Search, TrendingUp, TrendingDown, Loader2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { format } from "date-fns"
 
 // Mock data for dropdowns //todo: remove mock functionality
 const mockClients = [
@@ -61,6 +63,22 @@ interface OrderEntryFormProps {
   onSubmit: (orderData: any) => void
 }
 
+// Helper functions for quantity formatting
+const formatQuantity = (value: string): string => {
+  // Remove any non-digit characters
+  const numericValue = value.replace(/[^\d]/g, '')
+  if (!numericValue) return ''
+  
+  // Add comma separators using US locale
+  return parseInt(numericValue).toLocaleString("en-US")
+}
+
+const parseQuantity = (formattedValue: string): number => {
+  // Remove commas and parse to number
+  const parsed = parseInt(formattedValue.replace(/,/g, '') || '0')
+  return parsed > 0 ? parsed : 0
+}
+
 export function OrderEntryForm({ onSubmit }: OrderEntryFormProps) {
   const { toast } = useToast()
   const [side, setSide] = useState<"" | "BUY" | "SELL">("")
@@ -69,7 +87,9 @@ export function OrderEntryForm({ onSubmit }: OrderEntryFormProps) {
   const [quantity, setQuantity] = useState("")
   const [orderType, setOrderType] = useState<"" | "LIMIT" | "MARKET">("")
   const [price, setPrice] = useState("")
-  const [timeInForce, setTimeInForce] = useState<"" | "DAY" | "GTC" | "IOC" | "FOK">("")
+  const [timeInForce, setTimeInForce] = useState<"" | "DAY" | "GTC" | "GTD">("DAY")
+  const [gtdDate, setGtdDate] = useState<Date | undefined>(undefined)
+  const [gtdPopoverOpen, setGtdPopoverOpen] = useState(false)
   const [isClientDirected, setIsClientDirected] = useState(false)
   const [comments, setComments] = useState("")
   
@@ -197,14 +217,20 @@ Currency: ${instrumentCurrency}
 Quantity: ${quantity}${orderType ? `
 Order Type: ${orderType}` : ""}${price ? `
 Price: ${price}` : ""}${timeInForce ? `
-Time in Force: ${timeInForce}` : ""}
+Time in Force: ${timeInForce}` : ""}${timeInForce === "GTD" && gtdDate ? `
+Good Till Date: ${format(gtdDate, "PPP")}` : ""}
 Client Directed: ${isClientDirected ? "Yes" : "No"}${comments ? `
 Comments: ${comments}` : ""}`
   }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    
+    // Validate required fields including GTD date when GTD is selected
     if (!side || !clientId || !instrumentCode || !quantity || !orderType || !timeInForce) return
+    if (timeInForce === "GTD" && !gtdDate) return
+    if (orderType === "LIMIT" && (!price || parseFloat(price) <= 0)) return
+    if (parseQuantity(quantity) <= 0) return
 
     // Use stock quote data if selected instrument is from Yahoo Finance (not in mock list)
     const instrumentName = selectedInstrument?.name || stockQuote?.longName || stockQuote?.shortName || stockQuote?.symbol || instrumentCode
@@ -219,10 +245,11 @@ Comments: ${comments}` : ""}`
       instrumentCode,
       instrumentName,
       currency: instrumentCurrency,
-      quantity: parseFloat(quantity),
+      quantity: parseQuantity(quantity), // Use parseQuantity instead of parseFloat
       orderType,
       price: price ? parseFloat(price) : undefined,
       timeInForce,
+      gtdDate: timeInForce === "GTD" ? gtdDate : undefined,
       isClientDirected,
       comments,
     }
@@ -242,7 +269,9 @@ Comments: ${comments}` : ""}`
     setQuantity("")
     setOrderType("")
     setPrice("")
-    setTimeInForce("")
+    setTimeInForce("DAY") // Reset to default
+    setGtdDate(undefined)
+    setGtdPopoverOpen(false)
     setIsClientDirected(false)
     setComments("")
   }
@@ -269,7 +298,7 @@ Comments: ${comments}` : ""}`
       <Card className={cardClassName}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5" />
+            <CalendarIcon className="h-5 w-5" />
             Order Entry
           </CardTitle>
         </CardHeader>
@@ -531,12 +560,13 @@ Comments: ${comments}` : ""}`
               <Label htmlFor="quantity">Quantity *</Label>
               <Input
                 id="quantity"
-                type="number"
-                min="1"
-                step="1"
+                type="text"
                 value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                placeholder="Enter quantity"
+                onChange={(e) => {
+                  const formatted = formatQuantity(e.target.value)
+                  setQuantity(formatted)
+                }}
+                placeholder="Enter quantity (e.g., 1,000)"
                 data-testid="input-quantity"
               />
             </div>
@@ -575,18 +605,57 @@ Comments: ${comments}` : ""}`
             {/* Time in Force */}
             <div className="space-y-2">
               <Label htmlFor="timeInForce">Time in Force *</Label>
-              <Select value={timeInForce} onValueChange={(value: "DAY" | "GTC" | "IOC" | "FOK") => setTimeInForce(value)}>
+              <Select value={timeInForce} onValueChange={(value: "DAY" | "GTC" | "GTD") => setTimeInForce(value)}>
                 <SelectTrigger data-testid="select-tif">
                   <SelectValue placeholder="Select time in force" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="DAY">Day</SelectItem>
                   <SelectItem value="GTC">Good Till Cancelled</SelectItem>
-                  <SelectItem value="IOC">Immediate or Cancel</SelectItem>
-                  <SelectItem value="FOK">Fill or Kill</SelectItem>
+                  <SelectItem value="GTD">Good Till Date</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+
+            {/* GTD Date Selection - only show when GTD is selected */}
+            {timeInForce === "GTD" && (
+              <div className="space-y-2">
+                <Label htmlFor="gtdDate">Good Till Date *</Label>
+                <Popover open={gtdPopoverOpen} onOpenChange={setGtdPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className={`w-full justify-start text-left font-normal ${!gtdDate && "text-muted-foreground"}`}
+                      data-testid="button-select-gtd-date"
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {gtdDate ? format(gtdDate, "PPP") : "Select date"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={gtdDate}
+                      onSelect={(date) => {
+                        console.log("GTD date selected:", date)
+                        setGtdDate(date)
+                        if (date) {
+                          setGtdPopoverOpen(false) // Close popover after selection
+                        }
+                      }}
+                      disabled={(date) => {
+                        const today = new Date()
+                        today.setHours(0, 0, 0, 0)
+                        const compareDate = new Date(date)
+                        compareDate.setHours(0, 0, 0, 0)
+                        return compareDate < today
+                      }}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
 
             {/* Client Directed */}
             <div className="flex items-center space-x-2">
@@ -615,7 +684,7 @@ Comments: ${comments}` : ""}`
             <Button 
               type="submit" 
               className="w-full"
-              disabled={!side || !clientId || !instrumentCode || !quantity || !orderType || !timeInForce}
+              disabled={!side || !clientId || !instrumentCode || !quantity || !orderType || !timeInForce || (timeInForce === "GTD" && !gtdDate) || (orderType === "LIMIT" && (!price || parseFloat(price) <= 0)) || parseQuantity(quantity) <= 0}
               data-testid="button-submit-order"
             >
               Create Order
