@@ -101,11 +101,41 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
   const addExecution = () => {
     if (!selectedOrder || !executionData.quantity || !executionData.price || !executionData.broker) return
 
+    const executionPrice = parseFloat(executionData.price)
+    
+    // Validate execution price for limit orders
+    const orderType = String(selectedOrder.orderType).toUpperCase()
+    const orderSide = String(selectedOrder.side).toUpperCase()
+    
+    if (orderType === "LIMIT" && typeof selectedOrder.price === 'number') {
+      const limitPrice = selectedOrder.price
+      
+      if (orderSide === "BUY" && executionPrice > limitPrice) {
+        console.warn(`BUY limit validation triggered: execution ${executionPrice} > limit ${limitPrice}`)
+        toast({
+          title: "Execution Price Error",
+          description: `Buy limit order execution price ($${executionPrice.toFixed(2)}) cannot exceed limit price ($${limitPrice.toFixed(2)}).`,
+          variant: "destructive"
+        })
+        return
+      }
+      
+      if (orderSide === "SELL" && executionPrice < limitPrice) {
+        console.warn(`SELL limit validation triggered: execution ${executionPrice} < limit ${limitPrice}`)
+        toast({
+          title: "Execution Price Error",
+          description: `Sell limit order execution price ($${executionPrice.toFixed(2)}) cannot be below limit price ($${limitPrice.toFixed(2)}).`,
+          variant: "destructive"
+        })
+        return
+      }
+    }
+
     const execution = {
       id: `EXE-${Date.now().toString().slice(-6)}`,
       timestamp: new Date().toLocaleString(),
       quantity: parseFloat(executionData.quantity),
-      price: parseFloat(executionData.price),
+      price: executionPrice,
       broker: executionData.broker,
       comments: executionData.comments
     }
