@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -6,7 +6,10 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Copy, Calendar, Clock } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Copy, Calendar, Clock, Search, TrendingUp, TrendingDown, Loader2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 
 // Mock data for dropdowns //todo: remove mock functionality
@@ -17,6 +20,34 @@ const mockClients = [
   { id: "4", name: "Hedge Fund Delta", code: "HFD" },
   { id: "5", name: "Endowment Epsilon", code: "EE" },
 ]
+
+interface StockQuote {
+  symbol: string;
+  regularMarketPrice?: number;
+  regularMarketChangePercent?: number;
+  currency?: string;
+  marketState?: string;
+  longName?: string;
+  shortName?: string;
+  regularMarketTime?: Date;
+  regularMarketDayHigh?: number;
+  regularMarketDayLow?: number;
+  regularMarketVolume?: number;
+  averageDailyVolume3Month?: number;
+  marketCap?: number;
+  fiftyTwoWeekHigh?: number;
+  fiftyTwoWeekLow?: number;
+  trailingPE?: number;
+}
+
+interface SearchResult {
+  symbol: string;
+  name: string;
+  exch: string;
+  type: string;
+  exchDisp: string;
+  typeDisp: string;
+}
 
 const mockInstruments = [
   { code: "AAPL", name: "Apple Inc", currency: "USD" },
@@ -41,6 +72,16 @@ export function OrderEntryForm({ onSubmit }: OrderEntryFormProps) {
   const [timeInForce, setTimeInForce] = useState<"" | "DAY" | "GTC" | "IOC" | "FOK">("")
   const [isClientDirected, setIsClientDirected] = useState(false)
   const [comments, setComments] = useState("")
+  
+  // Yahoo Finance integration state
+  const [searchQuery, setSearchQuery] = useState("")
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([])
+  const [isSearching, setIsSearching] = useState(false)
+  const [stockQuote, setStockQuote] = useState<StockQuote | null>(null)
+  const [isLoadingQuote, setIsLoadingQuote] = useState(false)
+  const [quoteError, setQuoteError] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   // Generate order ID and timestamp //todo: remove mock functionality  
   const orderId = `ORD-${Date.now().toString().slice(-6)}`
@@ -49,17 +90,107 @@ export function OrderEntryForm({ onSubmit }: OrderEntryFormProps) {
   // Get selected client and instrument details
   const selectedClient = mockClients.find(c => c.id === clientId)
   const selectedInstrument = mockInstruments.find(i => i.code === instrumentCode)
+  
+  // Search for instruments using Yahoo Finance API
+  const searchInstruments = async (query: string) => {
+    if (!query || query.length < 2) {
+      setSearchResults([])
+      return
+    }
+    
+    setIsSearching(true)
+    try {
+      const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`)
+      if (!response.ok) throw new Error('Search failed')
+      
+      const results = await response.json()
+      setSearchResults(results)
+    } catch (error) {
+      console.error('Search error:', error)
+      setSearchResults([])
+    } finally {
+      setIsSearching(false)
+    }
+  }
+  
+  // Fetch stock quote when instrument is selected
+  const fetchStockQuote = async (symbol: string) => {
+    if (!symbol) return
+    
+    setIsLoadingQuote(true)
+    setQuoteError(null)
+    
+    try {
+      const response = await fetch(`/api/quote/${symbol}`)
+      if (!response.ok) {
+        if (response.status === 404) {
+          throw new Error(`Quote not found for ${symbol}`)
+        }
+        throw new Error('Failed to fetch quote')
+      }
+      
+      const quote = await response.json()
+      setStockQuote(quote)
+    } catch (error) {
+      console.error('Quote error:', error)
+      setQuoteError(error instanceof Error ? error.message : 'Failed to fetch quote')
+      setStockQuote(null)
+    } finally {
+      setIsLoadingQuote(false)
+    }
+  }
+  
+  // Handle search input with debouncing
+  const handleSearchInput = (value: string) => {
+    setSearchQuery(value)
+    
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current)
+    }
+    
+    searchTimeoutRef.current = setTimeout(() => {
+      searchInstruments(value)
+    }, 300)
+  }
+  
+  // Handle instrument selection
+  const handleInstrumentSelect = (symbol: string, name: string) => {
+    setInstrumentCode(symbol)
+    setSearchQuery(`${symbol} - ${name}`)
+    setOpen(false)
+    fetchStockQuote(symbol)
+  }
+  
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current)
+      }
+    }
+  }, [])
+  
+  // Fetch quote when instrument code changes (only for mock instruments)
+  useEffect(() => {
+    if (instrumentCode && selectedInstrument && !stockQuote) {
+      fetchStockQuote(instrumentCode)
+    }
+  }, [instrumentCode, selectedInstrument])
 
   // Generate order details text
   const generateOrderText = () => {
-    if (!selectedClient || !selectedInstrument || !side || !quantity) return ""
+    if (!selectedClient || (!selectedInstrument && !stockQuote) || !side || !quantity) return ""
+    
+    const instrumentName = selectedInstrument?.name || stockQuote?.longName || stockQuote?.shortName || stockQuote?.symbol || instrumentCode
+    const instrumentCurrency = selectedInstrument?.currency || stockQuote?.currency || 'USD'
+    const instrumentDisplay = selectedInstrument ? selectedInstrument.code : instrumentCode
     
     return `Order ID: ${orderId}
 Date/Time: ${currentTime}
 Client: ${selectedClient.name} (${selectedClient.code})
 Side: ${side}
-Instrument: ${selectedInstrument.name} (${selectedInstrument.code})
-Currency: ${selectedInstrument.currency}
+Instrument: ${instrumentName} (${instrumentDisplay})
+Currency: ${instrumentCurrency}
 Quantity: ${quantity}${orderType ? `
 Order Type: ${orderType}` : ""}${price ? `
 Price: ${price}` : ""}${timeInForce ? `
@@ -72,6 +203,10 @@ Comments: ${comments}` : ""}`
     e.preventDefault()
     if (!side || !clientId || !instrumentCode || !quantity || !orderType || !timeInForce) return
 
+    // Use stock quote data if selected instrument is from Yahoo Finance (not in mock list)
+    const instrumentName = selectedInstrument?.name || stockQuote?.longName || stockQuote?.shortName || stockQuote?.symbol || instrumentCode
+    const instrumentCurrency = selectedInstrument?.currency || stockQuote?.currency || 'USD'
+
     const orderData = {
       orderId,
       timestamp: currentTime,
@@ -79,8 +214,8 @@ Comments: ${comments}` : ""}`
       clientName: selectedClient?.name,
       side,
       instrumentCode,
-      instrumentName: selectedInstrument?.name,
-      currency: selectedInstrument?.currency,
+      instrumentName,
+      currency: instrumentCurrency,
       quantity: parseFloat(quantity),
       orderType,
       price: price ? parseFloat(price) : undefined,
@@ -184,29 +319,186 @@ Comments: ${comments}` : ""}`
               </Select>
             </div>
 
-            {/* Instrument Selection */}
+            {/* Instrument Selection with Yahoo Finance Search */}
             <div className="space-y-2">
               <Label htmlFor="instrument">Instrument *</Label>
-              <Select value={instrumentCode} onValueChange={setInstrumentCode}>
-                <SelectTrigger data-testid="select-instrument">
-                  <SelectValue placeholder="Select instrument" />
-                </SelectTrigger>
-                <SelectContent>
-                  {mockInstruments.map((instrument) => (
-                    <SelectItem key={instrument.code} value={instrument.code}>
-                      {instrument.code} - {instrument.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={open}
+                    className="w-full justify-between"
+                    data-testid="button-search-instrument"
+                  >
+                    {instrumentCode ? (
+                      <span className="flex items-center gap-2">
+                        <span className="font-medium">{instrumentCode}</span>
+                        {stockQuote && (
+                          <span className="text-sm text-muted-foreground">
+                            ${stockQuote.regularMarketPrice?.toFixed(2) || 'N/A'}
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      "Search instruments..."
+                    )}
+                    <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-full p-0" align="start">
+                  <Command>
+                    <CommandInput
+                      placeholder="Search stocks..."
+                      value={searchQuery}
+                      onValueChange={handleSearchInput}
+                    />
+                    <CommandEmpty>
+                      {isSearching ? (
+                        <div className="flex items-center justify-center py-4">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span className="ml-2">Searching...</span>
+                        </div>
+                      ) : (
+                        "No instruments found."
+                      )}
+                    </CommandEmpty>
+                    
+                    {/* Mock instruments for quick access */}
+                    <CommandGroup heading="Popular">
+                      {mockInstruments.map((instrument) => (
+                        <CommandItem
+                          key={instrument.code}
+                          value={instrument.code}
+                          onSelect={() => handleInstrumentSelect(instrument.code, instrument.name)}
+                        >
+                          <span className="font-medium">{instrument.code}</span>
+                          <span className="ml-2 text-sm text-muted-foreground">{instrument.name}</span>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                    
+                    {/* Search results */}
+                    {searchResults.length > 0 && (
+                      <CommandGroup heading="Search Results">
+                        {searchResults.map((result) => (
+                          <CommandItem
+                            key={result.symbol}
+                            value={result.symbol}
+                            onSelect={() => handleInstrumentSelect(result.symbol, result.name)}
+                          >
+                            <span className="font-medium">{result.symbol}</span>
+                            <span className="ml-2 text-sm text-muted-foreground">{result.name}</span>
+                            <Badge variant="outline" className="ml-auto text-xs">{result.exchDisp}</Badge>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    )}
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </div>
+            
+            {/* Stock Quote Display */}
+            {instrumentCode && (
+              <div className="space-y-2">
+                <Label className="text-sm font-medium text-muted-foreground">Market Data</Label>
+                <Card className="p-3 bg-muted/30">
+                  {isLoadingQuote ? (
+                    <div className="flex items-center justify-center py-2">
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      <span className="text-sm text-muted-foreground">Loading quote...</span>
+                    </div>
+                  ) : quoteError ? (
+                    <div className="text-center py-2">
+                      <p className="text-sm text-red-600 dark:text-red-400">{quoteError}</p>
+                    </div>
+                  ) : stockQuote ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="font-medium">{stockQuote.shortName || stockQuote.longName || stockQuote.symbol}</div>
+                          <div className="text-sm text-muted-foreground">{stockQuote.symbol}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-lg font-bold">
+                            ${stockQuote.regularMarketPrice?.toFixed(2) || 'N/A'}
+                          </div>
+                          {stockQuote.regularMarketChangePercent !== undefined && (
+                            <div className={`flex items-center text-sm ${
+                              stockQuote.regularMarketChangePercent >= 0 
+                                ? 'text-green-600 dark:text-green-400' 
+                                : 'text-red-600 dark:text-red-400'
+                            }`}>
+                              {stockQuote.regularMarketChangePercent >= 0 ? (
+                                <TrendingUp className="h-3 w-3 mr-1" />
+                              ) : (
+                                <TrendingDown className="h-3 w-3 mr-1" />
+                              )}
+                              {stockQuote.regularMarketChangePercent.toFixed(2)}%
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      
+                      {/* Additional market data */}
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t text-xs text-muted-foreground">
+                        {stockQuote.regularMarketDayHigh && stockQuote.regularMarketDayLow && (
+                          <div>
+                            <span className="font-medium">Day Range:</span>
+                            <div>${stockQuote.regularMarketDayLow.toFixed(2)} - ${stockQuote.regularMarketDayHigh.toFixed(2)}</div>
+                          </div>
+                        )}
+                        {stockQuote.regularMarketVolume && (
+                          <div>
+                            <span className="font-medium">Volume:</span>
+                            <div>{stockQuote.regularMarketVolume.toLocaleString()}</div>
+                          </div>
+                        )}
+                        {stockQuote.marketCap && (
+                          <div>
+                            <span className="font-medium">Market Cap:</span>
+                            <div>${(stockQuote.marketCap / 1e9).toFixed(1)}B</div>
+                          </div>
+                        )}
+                        {stockQuote.trailingPE && (
+                          <div>
+                            <span className="font-medium">P/E Ratio:</span>
+                            <div>{stockQuote.trailingPE.toFixed(2)}</div>
+                          </div>
+                        )}
+                      </div>
+                      
+                      {stockQuote.marketState && (
+                        <div className="pt-1">
+                          <Badge 
+                            variant={stockQuote.marketState === 'REGULAR' ? 'default' : 'secondary'}
+                            className="text-xs"
+                          >
+                            {stockQuote.marketState === 'REGULAR' ? 'Market Open' : 
+                             stockQuote.marketState === 'CLOSED' ? 'Market Closed' :
+                             stockQuote.marketState === 'PRE' ? 'Pre-Market' :
+                             stockQuote.marketState === 'POST' ? 'After Hours' :
+                             stockQuote.marketState}
+                          </Badge>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-center py-2 text-sm text-muted-foreground">
+                      Select an instrument to view market data
+                    </div>
+                  )}
+                </Card>
+              </div>
+            )}
 
-            {/* Currency (Auto-filled) */}
-            {selectedInstrument && (
+            {/* Currency (Auto-filled from Yahoo Finance or mock data) */}
+            {(stockQuote || selectedInstrument) && (
               <div className="space-y-2">
                 <Label className="text-sm font-medium text-muted-foreground">Currency</Label>
                 <Input 
-                  value={selectedInstrument.currency} 
+                  value={stockQuote?.currency || selectedInstrument?.currency || 'USD'} 
                   disabled 
                   className="bg-muted/50" 
                 />
