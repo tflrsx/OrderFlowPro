@@ -234,6 +234,16 @@ export const TradingBlotter = forwardRef<TradingBlotterRef, TradingBlotterProps>
 
   const addExecution = () => {
     if (!selectedOrder || !executionData.quantity || !executionData.price || !executionData.broker) return
+    
+    // Prevent execution of cancelled orders
+    if (selectedOrder.status === "CXLD") {
+      toast({
+        title: "Cannot Execute Order",
+        description: "Cancelled orders cannot be executed.",
+        variant: "destructive"
+      })
+      return
+    }
 
     const executionPrice = parseFloat(executionData.price)
     
@@ -424,7 +434,10 @@ export const TradingBlotter = forwardRef<TradingBlotterRef, TradingBlotterProps>
             </TableHeader>
             <TableBody>
               {orders.map((order) => (
-                <TableRow key={order.id}>
+                <TableRow 
+                  key={order.id}
+                  className={order.status === "FILLED" || order.status === "BOOKED" ? "italic opacity-75" : ""}
+                >
                   <TableCell className="font-mono text-sm" data-testid={`order-id-${order.id}`}>
                     {order.id}
                   </TableCell>
@@ -462,44 +475,49 @@ export const TradingBlotter = forwardRef<TradingBlotterRef, TradingBlotterProps>
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-1">
-                      {!order.assignedTo && (
-                        <Button 
-                          size="sm" 
-                          variant="outline"
-                          onClick={() => takeOwnership(order.id)}
-                          data-testid={`button-take-${order.id}`}
-                        >
-                          Take
-                        </Button>
-                      )}
-                      {order.status === "WORKING" && order.assignedTo === username && (
-                        <Button 
-                          size="sm" 
-                          variant="outline"
-                          onClick={() => releaseOwnership(order.id)}
-                          data-testid={`button-release-${order.id}`}
-                        >
-                          Release
-                        </Button>
-                      )}
-                      {(order.status === "NEW" || order.status === "WORKING") && (
+                      {/* Disable action buttons for executed orders (FILLED or BOOKED) */}
+                      {!(order.status === "FILLED" || order.status === "BOOKED") && (
                         <>
-                          <Button 
-                            size="sm" 
-                            variant="outline"
-                            onClick={() => openAmendDialog(order)}
-                            data-testid={`button-amend-${order.id}`}
-                          >
-                            <Edit className="h-3 w-3" />
-                          </Button>
-                          <Button 
-                            size="sm" 
-                            variant="outline"
-                            onClick={() => cancelOrder(order.id)}
-                            data-testid={`button-cancel-${order.id}`}
-                          >
-                            <X className="h-3 w-3" />
-                          </Button>
+                          {!order.assignedTo && (
+                            <Button 
+                              size="sm" 
+                              variant="outline"
+                              onClick={() => takeOwnership(order.id)}
+                              data-testid={`button-take-${order.id}`}
+                            >
+                              Take
+                            </Button>
+                          )}
+                          {order.status === "WORKING" && order.assignedTo === username && (
+                            <Button 
+                              size="sm" 
+                              variant="outline"
+                              onClick={() => releaseOwnership(order.id)}
+                              data-testid={`button-release-${order.id}`}
+                            >
+                              Release
+                            </Button>
+                          )}
+                          {(order.status === "NEW" || order.status === "WORKING") && (
+                            <>
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                onClick={() => openAmendDialog(order)}
+                                data-testid={`button-amend-${order.id}`}
+                              >
+                                <Edit className="h-3 w-3" />
+                              </Button>
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                onClick={() => cancelOrder(order.id)}
+                                data-testid={`button-cancel-${order.id}`}
+                              >
+                                <X className="h-3 w-3" />
+                              </Button>
+                            </>
+                          )}
                         </>
                       )}
                       <Dialog>
