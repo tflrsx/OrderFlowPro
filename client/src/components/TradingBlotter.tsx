@@ -57,7 +57,7 @@ const mockOrders: Order[] = [
     orderType: "MARKET",
     price: undefined,
     timeInForce: "DAY",
-    status: "ASSIGNED",
+    status: "WORKING",
     assignedTo: "john.smith",
     executions: []
   }
@@ -89,7 +89,7 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
   const takeOwnership = (orderId: string) => {
     setOrders(orders.map(order => 
       order.id === orderId 
-        ? { ...order, status: "ASSIGNED", assignedTo: username }
+        ? { ...order, status: "WORKING", assignedTo: username }
         : order
     ))
     console.log(`Taking ownership of order: ${orderId}`)
@@ -199,7 +199,8 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
     const updatedOrder = { 
       ...order, 
       executions: updatedExecutions,
-      status: updatedExecutions.length === 0 ? "ASSIGNED" : order.status
+      status: updatedExecutions.length === 0 ? "WORKING" : 
+        updatedExecutions.reduce((sum, exec) => sum + exec.quantity, 0) >= order.quantity ? "FILLED" : "WORKING"
     }
 
     setOrders(orders.map(o => o.id === orderId ? updatedOrder : o))
@@ -215,9 +216,10 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
   const getStatusBadgeVariant = (status: string) => {
     switch (status) {
       case "NEW": return "secondary"
-      case "ASSIGNED": return "default"
-      case "PARTIALLY_FILLED": return "outline"
-      case "FILLED": return "destructive"
+      case "WORKING": return "default"
+      case "FILLED": return "outline"
+      case "BOOKED": return "outline"
+      case "CXLD": return "destructive"
       default: return "secondary"
     }
   }

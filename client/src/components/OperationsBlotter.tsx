@@ -33,7 +33,7 @@ interface FilledOrder {
     exchangeFee?: number;
     regulatoryFee?: number;
   };
-  status: "FILLED" | "ENRICHED" | "BOOKED";
+  status: "FILLED" | "BOOKED";
   enrichedBy?: string;
   bookedBy?: string;
 }
@@ -91,8 +91,7 @@ const mockFilledOrders: FilledOrder[] = [
       exchangeFee: 0.75,
       regulatoryFee: 13.75
     },
-    status: "ENRICHED",
-    enrichedBy: "mike.chen"
+    status: "FILLED"
   }
 ]
 
@@ -136,7 +135,7 @@ export function OperationsBlotter({ username }: OperationsBlotterProps) {
 
     setOrders(orders.map(order =>
       order.id === orderId
-        ? { ...order, fees, status: "ENRICHED" as const, enrichedBy: username }
+        ? { ...order, fees, enrichedBy: username }
         : order
     ))
 
@@ -157,7 +156,7 @@ export function OperationsBlotter({ username }: OperationsBlotterProps) {
 
   const bookTrade = (orderId: string) => {
     const order = orders.find(o => o.id === orderId)
-    if (!order || order.status !== "ENRICHED") return
+    if (!order || order.status !== "FILLED") return
 
     // Update order status
     setOrders(orders.map(o =>
@@ -206,7 +205,6 @@ export function OperationsBlotter({ username }: OperationsBlotterProps) {
   const getStatusBadgeVariant = (status: string) => {
     switch (status) {
       case "FILLED": return "secondary"
-      case "ENRICHED": return "default"
       case "BOOKED": return "outline"
       default: return "secondary"
     }
@@ -447,7 +445,7 @@ export function OperationsBlotter({ username }: OperationsBlotterProps) {
                                   </div>
                                 )}
                                 
-                                {selectedOrder?.status === "ENRICHED" && (
+                                {selectedOrder?.status === "FILLED" && (
                                   <Button 
                                     onClick={() => bookTrade(selectedOrder.id)}
                                     className="w-full"
