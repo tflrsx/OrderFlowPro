@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Separator } from "@/components/ui/separator"
 import { TrendingUp, Eye, Plus, Trash2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { OrderEntryForm } from "./OrderEntryForm"
 
 interface Order {
   id: string;
@@ -131,6 +132,22 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
       }
     }
 
+    // Validate execution quantity to prevent over-filling the order
+    const currentTotalExecuted = selectedOrder.executions.reduce((sum: number, exec: any) => sum + exec.quantity, 0)
+    const newExecutionQuantity = parseFloat(executionData.quantity)
+    const potentialTotal = currentTotalExecuted + newExecutionQuantity
+    
+    if (potentialTotal > selectedOrder.quantity) {
+      const remaining = selectedOrder.quantity - currentTotalExecuted
+      console.warn(`Over-fill validation triggered: potential total ${potentialTotal} > order quantity ${selectedOrder.quantity}`)
+      toast({
+        title: "Execution Quantity Error",
+        description: `Execution quantity (${newExecutionQuantity.toLocaleString()}) would exceed remaining order quantity (${remaining.toLocaleString()}). Order quantity: ${selectedOrder.quantity.toLocaleString()}, Already filled: ${currentTotalExecuted.toLocaleString()}.`,
+        variant: "destructive"
+      })
+      return
+    }
+
     const execution = {
       id: `EXE-${Date.now().toString().slice(-6)}`,
       timestamp: new Date().toLocaleString(),
@@ -213,9 +230,18 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5" />
-            Trading Blotter
+          <CardTitle className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="h-5 w-5" />
+              Trading Blotter
+            </div>
+            <OrderEntryForm onSubmit={(orderData) => {
+              console.log("Order submitted:", orderData)
+              toast({
+                title: "Order Created",
+                description: `Order ${orderData.orderId} has been created successfully.`,
+              })
+            }} />
           </CardTitle>
         </CardHeader>
         <CardContent>

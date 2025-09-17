@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Building2, TrendingUp } from "lucide-react"
 
 type UserRole = "account_manager" | "trader" | "operations" | "admin"
@@ -15,13 +14,13 @@ interface LoginFormProps {
 export function LoginForm({ onLogin }: LoginFormProps) {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
-  const [role, setRole] = useState<UserRole | "">("")
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (username && password && role) {
-      console.log(`Login attempted: ${username} as ${role}`)
-      onLogin(username, role as UserRole)
+    if (username && password) {
+      // Role will be set by admin, defaulting to account_manager for now
+      const defaultRole: UserRole = "account_manager"
+      console.log(`Login attempted: ${username} as ${defaultRole}`)
+      onLogin(username, defaultRole)
     }
   }
 
@@ -64,24 +63,10 @@ export function LoginForm({ onLogin }: LoginFormProps) {
                 data-testid="input-password"
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="role">Role</Label>
-              <Select value={role} onValueChange={(value: UserRole) => setRole(value)}>
-                <SelectTrigger data-testid="select-role">
-                  <SelectValue placeholder="Select your role" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="account_manager">Account Manager</SelectItem>
-                  <SelectItem value="trader">Trader</SelectItem>
-                  <SelectItem value="operations">Operations</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
             <Button 
               type="submit" 
               className="w-full" 
-              disabled={!username || !password || !role}
+              disabled={!username || !password}
               data-testid="button-login"
             >
               Sign In
