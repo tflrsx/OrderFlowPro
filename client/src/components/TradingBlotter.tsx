@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, forwardRef, useImperativeHandle, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -73,9 +73,16 @@ const mockBrokers = [
 
 interface TradingBlotterProps {
   username: string
+  userRole?: string
+  onNewOrderCreated?: (order: Order) => void
 }
 
-export function TradingBlotter({ username }: TradingBlotterProps) {
+export interface TradingBlotterRef {
+  takeOwnership: (orderId: string) => void
+  releaseOwnership: (orderId: string) => void
+}
+
+export const TradingBlotter = forwardRef<TradingBlotterRef, TradingBlotterProps>(({ username, userRole, onNewOrderCreated }, ref) => {
   const { toast } = useToast()
   const [orders, setOrders] = useState(mockOrders)
   const [selectedOrder, setSelectedOrder] = useState<any>(null)
@@ -89,8 +96,22 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
   const [amendData, setAmendData] = useState({
     quantity: "",
     price: "",
-    timeInForce: ""
+    timeInForce: "",
+    orderType: ""
   })
+
+  // Handle order type changes - clear price for MARKET orders
+  useEffect(() => {
+    if (amendData.orderType === 'MARKET') {
+      setAmendData(prev => ({ ...prev, price: '' }))
+    }
+  }, [amendData.orderType])
+
+  // Expose methods to parent component
+  useImperativeHandle(ref, () => ({
+    takeOwnership: (orderId: string) => takeOwnership(orderId),
+    releaseOwnership: (orderId: string) => releaseOwnership(orderId)
+  }))
 
   const cancelOrder = (orderId: string) => {
     const order = orders.find(o => o.id === orderId)
@@ -129,18 +150,37 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
     setAmendData({
       quantity: order.quantity.toString(),
       price: order.price ? order.price.toString() : "",
-      timeInForce: order.timeInForce
+      timeInForce: order.timeInForce,
+      orderType: order.orderType
     })
   }
 
   const submitAmendment = () => {
     if (!amendOrder || !amendData.quantity) return
     
+    // Determine effective order type after amendment
+    const effectiveOrderType = (userRole === "account_manager" && amendData.orderType) 
+      ? amendData.orderType 
+      : amendOrder.orderType
+    
+    // Validate LIMIT orders have a price (applies to all users)
+    if (effectiveOrderType === 'LIMIT' && !amendData.price) {
+      toast({
+        title: "Validation Error",
+        description: "LIMIT orders require a price.",
+        variant: "destructive"
+      })
+      return
+    }
+    
     const updatedOrder = {
       ...amendOrder,
       quantity: parseInt(amendData.quantity),
       price: amendData.price ? parseFloat(amendData.price) : undefined,
-      timeInForce: amendData.timeInForce
+      timeInForce: amendData.timeInForce,
+      ...(userRole === "account_manager" && amendData.orderType && {
+        orderType: amendData.orderType
+      })
     }
     
     setOrders(orders.map(order => 
@@ -153,7 +193,7 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
     })
     
     setAmendOrder(null)
-    setAmendData({ quantity: "", price: "", timeInForce: "" })
+    setAmendData({ quantity: "", price: "", timeInForce: "", orderType: "" })
   }
 
   const takeOwnership = (orderId: string) => {
@@ -166,6 +206,29 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
     toast({
       title: "Order Assigned",
       description: `Order ${orderId} has been assigned to you.`,
+    })
+  }
+
+  const releaseOwnership = (orderId: string) => {
+    const order = orders.find(o => o.id === orderId)
+    if (!order || order.status !== "WORKING" || order.assignedTo !== username) {
+      toast({
+        title: "Cannot Release Order",
+        description: `You can only release orders that are assigned to you and in WORKING status.`,
+        variant: "destructive"
+      })
+      return
+    }
+
+    setOrders(orders.map(order => 
+      order.id === orderId 
+        ? { ...order, status: "NEW", assignedTo: null }
+        : order
+    ))
+    console.log(`Releasing ownership of order: ${orderId}`)
+    toast({
+      title: "Order Released",
+      description: `Order ${orderId} has been released and is now available for assignment.`,
     })
   }
 
@@ -309,6 +372,32 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
             </div>
             <OrderEntryForm onSubmit={(orderData) => {
               console.log("Order submitted:", orderData)
+              
+              // Create the new order object
+              const newOrder: Order = {
+                id: orderData.orderId,
+                timestamp: new Date().toLocaleString(),
+                client: orderData.clientName,
+                side: orderData.side,
+                instrument: orderData.instrumentCode,
+                instrumentName: orderData.instrumentName,
+                quantity: orderData.quantity,
+                orderType: orderData.orderType,
+                price: orderData.price || undefined,
+                timeInForce: orderData.timeInForce,
+                status: "NEW",
+                assignedTo: null,
+                executions: []
+              }
+              
+              // Add the order to the local state
+              setOrders(prevOrders => [...prevOrders, newOrder])
+              
+              // Trigger notification for traders
+              if (onNewOrderCreated) {
+                onNewOrderCreated(newOrder)
+              }
+              
               toast({
                 title: "Order Created",
                 description: `Order ${orderData.orderId} has been created successfully.`,
@@ -381,6 +470,16 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
                           data-testid={`button-take-${order.id}`}
                         >
                           Take
+                        </Button>
+                      )}
+                      {order.status === "WORKING" && order.assignedTo === username && (
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          onClick={() => releaseOwnership(order.id)}
+                          data-testid={`button-release-${order.id}`}
+                        >
+                          Release
                         </Button>
                       )}
                       {(order.status === "NEW" || order.status === "WORKING") && (
@@ -580,11 +679,32 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
                   step="0.01"
                   value={amendData.price}
                   onChange={(e) => setAmendData({...amendData, price: e.target.value})}
-                  placeholder="Leave empty for market order"
+                  placeholder={amendData.orderType === 'MARKET' ? 'Market price - no limit' : 'Enter limit price'}
+                  disabled={amendData.orderType === 'MARKET'}
                   data-testid="input-amend-price"
                 />
               </div>
             </div>
+            
+            {/* Order Type field - only for account managers */}
+            {userRole === "account_manager" && (
+              <div>
+                <Label htmlFor="amend-order-type">Order Type</Label>
+                <Select 
+                  value={amendData.orderType} 
+                  onValueChange={(value) => setAmendData({...amendData, orderType: value})}
+                >
+                  <SelectTrigger data-testid="select-amend-order-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="LIMIT">Limit</SelectItem>
+                    <SelectItem value="MARKET">Market</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            
             <div>
               <Label htmlFor="amend-tif">Time in Force</Label>
               <Select 
@@ -611,7 +731,12 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
               </Button>
               <Button 
                 onClick={submitAmendment}
-                disabled={!amendData.quantity}
+                disabled={(() => {
+                  const effectiveOrderType = (userRole === "account_manager" && amendData.orderType) 
+                    ? amendData.orderType 
+                    : amendOrder?.orderType
+                  return !amendData.quantity || (effectiveOrderType === 'LIMIT' && !amendData.price)
+                })()}
                 data-testid="button-submit-amend"
               >
                 Submit Amendment
@@ -622,4 +747,4 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
       </Dialog>
     </div>
   )
-}
+})

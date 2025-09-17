@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -13,6 +13,7 @@ import { OrderEntryForm } from "@/components/OrderEntryForm";
 import { TradingBlotter } from "@/components/TradingBlotter";
 import { OperationsBlotter } from "@/components/OperationsBlotter";
 import { AdminDashboard } from "@/components/AdminDashboard";
+import { OrderNotification } from "@/components/OrderNotification";
 import NotFound from "@/pages/not-found";
 
 type UserRole = "account_manager" | "trader" | "operations" | "admin";
@@ -20,6 +21,20 @@ type UserRole = "account_manager" | "trader" | "operations" | "admin";
 interface User {
   username: string;
   role: UserRole;
+}
+
+interface Order {
+  id: string;
+  timestamp: string;
+  client: string;
+  side: string;
+  instrument: string;
+  instrumentName: string;
+  quantity: number;
+  orderType: string;
+  price?: number;
+  timeInForce: string;
+  status: string;
 }
 
 function OrderManagementSystem({ user, onLogout }: { user: User; onLogout: () => void }) {
@@ -34,6 +49,34 @@ function OrderManagementSystem({ user, onLogout }: { user: User; onLogout: () =>
     }
   });
 
+  // Notification system state
+  const [newOrderNotifications, setNewOrderNotifications] = useState<Order[]>([]);
+  const tradingBlotterRef = useRef<any>(null);
+
+  // Function to be called when a new order is created
+  const handleNewOrderCreated = (order: Order) => {
+    // Only notify traders about new orders
+    if (user.role === "trader") {
+      setNewOrderNotifications(prev => [...prev, order]);
+    }
+  };
+
+  // Function to close a notification
+  const handleCloseNotification = (orderId: string) => {
+    setNewOrderNotifications(prev => prev.filter(order => order.id !== orderId));
+  };
+
+  // Function to take ownership from notification
+  const handleTakeOwnershipFromNotification = (orderId: string) => {
+    // Remove from notifications
+    setNewOrderNotifications(prev => prev.filter(order => order.id !== orderId));
+    
+    // Call the TradingBlotter's takeOwnership function
+    if (tradingBlotterRef.current && tradingBlotterRef.current.takeOwnership) {
+      tradingBlotterRef.current.takeOwnership(orderId);
+    }
+  };
+
   const renderPage = () => {
     switch (currentPage) {
       
@@ -44,7 +87,12 @@ function OrderManagementSystem({ user, onLogout }: { user: User; onLogout: () =>
               <h1 className="text-3xl font-bold">My Orders</h1>
               <p className="text-muted-foreground">View your order history and status</p>
             </div>
-            <TradingBlotter username={user.username} />
+            <TradingBlotter 
+              username={user.username}
+              userRole={user.role}
+              onNewOrderCreated={handleNewOrderCreated}
+              ref={tradingBlotterRef}
+            />
           </div>
         );
       
@@ -65,7 +113,12 @@ function OrderManagementSystem({ user, onLogout }: { user: User; onLogout: () =>
               <h1 className="text-3xl font-bold">Trading Blotter</h1>
               <p className="text-muted-foreground">Manage and execute orders</p>
             </div>
-            <TradingBlotter username={user.username} />
+            <TradingBlotter 
+              username={user.username}
+              userRole={user.role}
+              onNewOrderCreated={handleNewOrderCreated}
+              ref={tradingBlotterRef}
+            />
           </div>
         );
       
@@ -199,6 +252,14 @@ function OrderManagementSystem({ user, onLogout }: { user: User; onLogout: () =>
             {renderPage()}
           </main>
         </div>
+        
+        {/* Order notifications for traders */}
+        <OrderNotification
+          newOrders={newOrderNotifications}
+          onClose={handleCloseNotification}
+          onTakeOwnership={handleTakeOwnershipFromNotification}
+          userRole={user.role}
+        />
       </div>
     </SidebarProvider>
   );
