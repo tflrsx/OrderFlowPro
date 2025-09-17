@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Separator } from "@/components/ui/separator"
-import { TrendingUp, Eye, Plus, Trash2 } from "lucide-react"
+import { TrendingUp, Eye, Plus, Trash2, X, Edit } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { OrderEntryForm } from "./OrderEntryForm"
 
@@ -85,6 +85,76 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
     broker: "",
     comments: ""
   })
+  const [amendOrder, setAmendOrder] = useState<Order | null>(null)
+  const [amendData, setAmendData] = useState({
+    quantity: "",
+    price: "",
+    timeInForce: ""
+  })
+
+  const cancelOrder = (orderId: string) => {
+    const order = orders.find(o => o.id === orderId)
+    if (!order || order.status === "FILLED" || order.status === "BOOKED" || order.status === "CXLD") {
+      toast({
+        title: "Cannot Cancel Order",
+        description: `Order ${orderId} cannot be cancelled in ${order?.status} status.`,
+        variant: "destructive"
+      })
+      return
+    }
+
+    setOrders(orders.map(order => 
+      order.id === orderId 
+        ? { ...order, status: "CXLD" }
+        : order
+    ))
+    
+    toast({
+      title: "Order Cancelled",
+      description: `Order ${orderId} has been cancelled.`,
+      variant: "destructive"
+    })
+  }
+
+  const openAmendDialog = (order: Order) => {
+    if (order.status === "FILLED" || order.status === "BOOKED" || order.status === "CXLD") {
+      toast({
+        title: "Cannot Amend Order",
+        description: `Order ${order.id} cannot be amended in ${order.status} status.`,
+        variant: "destructive"
+      })
+      return
+    }
+    setAmendOrder(order)
+    setAmendData({
+      quantity: order.quantity.toString(),
+      price: order.price ? order.price.toString() : "",
+      timeInForce: order.timeInForce
+    })
+  }
+
+  const submitAmendment = () => {
+    if (!amendOrder || !amendData.quantity) return
+    
+    const updatedOrder = {
+      ...amendOrder,
+      quantity: parseInt(amendData.quantity),
+      price: amendData.price ? parseFloat(amendData.price) : undefined,
+      timeInForce: amendData.timeInForce
+    }
+    
+    setOrders(orders.map(order => 
+      order.id === amendOrder.id ? updatedOrder : order
+    ))
+    
+    toast({
+      title: "Order Amended",
+      description: `Order ${amendOrder.id} has been successfully amended.`
+    })
+    
+    setAmendOrder(null)
+    setAmendData({ quantity: "", price: "", timeInForce: "" })
+  }
 
   const takeOwnership = (orderId: string) => {
     setOrders(orders.map(order => 
@@ -313,6 +383,26 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
                           Take
                         </Button>
                       )}
+                      {(order.status === "NEW" || order.status === "WORKING") && (
+                        <>
+                          <Button 
+                            size="sm" 
+                            variant="outline"
+                            onClick={() => openAmendDialog(order)}
+                            data-testid={`button-amend-${order.id}`}
+                          >
+                            <Edit className="h-3 w-3" />
+                          </Button>
+                          <Button 
+                            size="sm" 
+                            variant="outline"
+                            onClick={() => cancelOrder(order.id)}
+                            data-testid={`button-cancel-${order.id}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </Button>
+                        </>
+                      )}
                       <Dialog>
                         <DialogTrigger asChild>
                           <Button 
@@ -463,6 +553,73 @@ export function TradingBlotter({ username }: TradingBlotterProps) {
           </Table>
         </CardContent>
       </Card>
+
+      {/* Amend Order Dialog */}
+      <Dialog open={!!amendOrder} onOpenChange={() => setAmendOrder(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Amend Order {amendOrder?.id}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="amend-quantity">Quantity</Label>
+                <Input
+                  id="amend-quantity"
+                  type="number"
+                  value={amendData.quantity}
+                  onChange={(e) => setAmendData({...amendData, quantity: e.target.value})}
+                  data-testid="input-amend-quantity"
+                />
+              </div>
+              <div>
+                <Label htmlFor="amend-price">Price</Label>
+                <Input
+                  id="amend-price"
+                  type="number"
+                  step="0.01"
+                  value={amendData.price}
+                  onChange={(e) => setAmendData({...amendData, price: e.target.value})}
+                  placeholder="Leave empty for market order"
+                  data-testid="input-amend-price"
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="amend-tif">Time in Force</Label>
+              <Select 
+                value={amendData.timeInForce} 
+                onValueChange={(value) => setAmendData({...amendData, timeInForce: value})}
+              >
+                <SelectTrigger data-testid="select-amend-tif">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="DAY">Day</SelectItem>
+                  <SelectItem value="GTC">Good Till Cancelled</SelectItem>
+                  <SelectItem value="GTD">Good Till Date</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex gap-2 pt-4">
+              <Button 
+                variant="outline" 
+                onClick={() => setAmendOrder(null)}
+                data-testid="button-cancel-amend"
+              >
+                Cancel
+              </Button>
+              <Button 
+                onClick={submitAmendment}
+                disabled={!amendData.quantity}
+                data-testid="button-submit-amend"
+              >
+                Submit Amendment
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
