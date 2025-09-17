@@ -1,4 +1,4 @@
-import { Building2, FileText, TrendingUp, Users, Settings, PlusCircle, BarChart3, DollarSign, Calendar } from "lucide-react"
+import { Building2, FileText, TrendingUp, Users, Settings, BarChart3, DollarSign, Calendar } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -26,7 +26,6 @@ interface AppSidebarProps {
 // Menu items for each role
 const roleMenuItems = {
   account_manager: [
-    { title: "Create Order", page: "create-order", icon: PlusCircle },
     { title: "My Orders", page: "my-orders", icon: FileText },
     { title: "Client Portfolios", page: "portfolios", icon: BarChart3 },
   ],

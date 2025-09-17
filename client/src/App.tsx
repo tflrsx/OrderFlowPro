@@ -26,7 +26,7 @@ function OrderManagementSystem({ user, onLogout }: { user: User; onLogout: () =>
   const [currentPage, setCurrentPage] = useState(() => {
     // Set default page based on user role
     switch (user.role) {
-      case "account_manager": return "create-order";
+      case "account_manager": return "my-orders";
       case "trader": return "trading-blotter";
       case "operations": return "operations-blotter";
       case "admin": return "admin-dashboard";
@@ -36,16 +36,6 @@ function OrderManagementSystem({ user, onLogout }: { user: User; onLogout: () =>
 
   const renderPage = () => {
     switch (currentPage) {
-      case "create-order":
-        return (
-          <div className="p-6">
-            <div className="mb-6">
-              <h1 className="text-3xl font-bold">Create Order</h1>
-              <p className="text-muted-foreground">Enter order details for securities trading</p>
-            </div>
-            <OrderEntryForm onSubmit={(orderData) => console.log("Order submitted:", orderData)} />
-          </div>
-        );
       
       case "my-orders":
         return (
