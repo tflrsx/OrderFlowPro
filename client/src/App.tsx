@@ -50,10 +50,11 @@ function OrderManagementSystem({ user, onLogout }: { user: User; onLogout: () =>
       case "my-orders":
         return (
           <div className="p-6">
-            <h1 className="text-3xl font-bold mb-6">My Orders</h1>
-            <div className="text-center text-muted-foreground py-12">
-              Order history will be displayed here
+            <div className="mb-6">
+              <h1 className="text-3xl font-bold">My Orders</h1>
+              <p className="text-muted-foreground">View your order history and status</p>
             </div>
+            <TradingBlotter username={user.username} />
           </div>
         );
       
